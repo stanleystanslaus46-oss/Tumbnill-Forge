@@ -107,7 +107,7 @@ html,body{max-width:100%;overflow-x:hidden}img,canvas{max-width:100%}.main{min-w
       <p class="section-label">01 — Your video</p>
       <div class="field"><label for="videoTitle">Video title</label><input id="videoTitle" maxlength="90" placeholder="e.g. I Built a House in 24 Hours"><div class="counter"><span id="titleCount">0</span>/90</div></div>
       <div class="field"><label for="prompt">Describe your thumbnail idea</label><textarea id="prompt" maxlength="500" placeholder="Describe the subject, setting, emotion, background and the story you want your thumbnail to communicate..."></textarea><div class="counter"><span id="promptCount">0</span>/500</div></div>
-      <div class="field"><label>Upload a photo <span style="font-weight:400;color:#9296a5">(optional)</span></label><label class="upload" for="photoInput"><div class="upload-icon">↑</div><strong>Drop an image or browse files</strong><span>JPG, PNG or WEBP · Up to 10 MB</span></label><input class="hidden" id="photoInput" type="file" accept="image/png,image/jpeg,image/webp"><div class="upload-preview" id="uploadPreview"><img id="uploadedImg" alt="Uploaded reference"><div id="uploadedName"></div><button id="removePhoto" type="button">Remove</button></div></div>
+      <div class="field"><label>Upload a photo <span style="font-weight:400;color:#9296a5">(optional)</span></label><label class="upload" for="photoInput"><div class="upload-icon">↑</div><strong>Drop an image or browse files</strong><span>JPG, PNG or WEBP · Up to 10 MB</span></label><input class="hidden" id="photoInput" type="file" accept="image/png,image/jpeg,image/webp"><div class="upload-preview" id="uploadPreview"><img id="uploadedImg" alt="Uploaded reference"><div id="uploadedName"></div><button id="removePhoto" type="button">Remove</button><button class="tool" id="removeBackgroundBtn" type="button">Remove background</button></div></div>
       <div class="field"><label for="thumbnailStyle">Choose a thumbnail style</label>
         <select id="thumbnailStyle">
           <option value="MrBeast">MrBeast style</option>
@@ -270,7 +270,39 @@ function buildInspirationLinks(){
  $('#cosmosLink').href='https://www.google.com/search?q='+encodeURIComponent('site:cosmos.so '+query);
  $('#inspirationPanel').classList.remove('hidden');
 }
-$('#generateBtn').onclick=()=>{if(!$('#videoTitle').value.trim()&&!$('#prompt').value.trim()){toast('Add a video title or describe your thumbnail idea first.');return}headline=$('#videoTitle').value.trim()||'YOUR NEXT BIG IDEA';draw();buildInspirationLinks();toast('Thumbnail concept and inspiration searches are ready.');};
+$('#generateBtn').onclick=async()=>{
+ if(!$('#videoTitle').value.trim()&&!$('#prompt').value.trim()){toast('Add a video title or describe your thumbnail idea first.');return}
+ headline=$('#videoTitle').value.trim()||'YOUR NEXT BIG IDEA';
+ if(selectedReferenceImage){draw();buildInspirationLinks();toast('Selected reference design loaded unchanged. AI generation is skipped to preserve it exactly.');return}
+ const button=$('#generateBtn'),original=button.textContent;button.disabled=true;button.textContent='Generating with AI…';
+ try{
+  const response=await fetch('/api/generate-thumbnail',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+   title:$('#videoTitle').value,description:$('#prompt').value,style:selectedStyle,emotion:selectedEmotion,font:selectedFont,
+   accent:accents[accentIndex].join(' / '),image:photo?$('#uploadedImg').src:''
+  })});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'AI generation failed. Please try again.');
+  const generated=new Image();
+  generated.onload=()=>{ctx.clearRect(0,0,1280,720);ctx.fillStyle='#11121c';ctx.fillRect(0,0,1280,720);const scale=Math.min(1280/generated.width,720/generated.height),w=generated.width*scale,h=generated.height*scale;ctx.drawImage(generated,(1280-w)/2,(720-h)/2,w,h);$('#placeholder').classList.add('hidden');buildInspirationLinks();toast('AI thumbnail generated successfully.');};
+  generated.onerror=()=>toast('The generated image could not be loaded.');
+  generated.src=data.imageData;
+ }catch(error){toast(error.message||'AI generation failed.');}
+ finally{button.disabled=false;button.textContent=original;}
+}; 
+$('#removeBackgroundBtn').onclick=async()=>{
+ if(!photo){toast('Upload a photo first.');return}
+ const button=$('#removeBackgroundBtn'),original=button.textContent;button.disabled=true;button.textContent='Removing…';
+ try{
+  const response=await fetch('/api/remove-background',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:$('#uploadedImg').src})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Background removal failed.');
+  const cutout=new Image();
+  cutout.onload=()=>{photo=cutout;$('#uploadedImg').src=data.imageData;$('#uploadedName').textContent='Background removed';liveDraw();toast('Background removed.');};
+  cutout.onerror=()=>toast('The cut-out image could not be loaded.');
+  cutout.src=data.imageData;
+ }catch(error){toast(error.message||'Background removal failed.');}
+ finally{button.disabled=false;button.textContent=original;}
+};
 $('#editHeadline').onclick=()=>{const v=prompt('Enter the headline for your thumbnail:',headline||$('#videoTitle').value);if(v!==null){headline=v.trim();if($('#videoTitle').value.trim()==='')$('#videoTitle').value=headline;draw()}};
 $('#accentPalette').value=String(accentIndex);$('#fontPicker').value=selectedFont;
 $('#resetBtn').onclick=()=>{headline='';selectedReferenceImage=null;document.querySelectorAll('.template-card').forEach(item=>{item.classList.remove('active');item.setAttribute('aria-pressed','false')});photo=null;$('#photoInput').value='';$('#uploadPreview').style.display='none';$('#videoTitle').value='';$('#prompt').value='';$('#titleCount').textContent='0';$('#promptCount').textContent='0';$('#placeholder').classList.remove('hidden');$('#inspirationPanel').classList.add('hidden');ctx.clearRect(0,0,1280,720);toast('Workspace reset.');};
