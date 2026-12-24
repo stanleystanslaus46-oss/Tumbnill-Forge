@@ -1,4 +1,4 @@
-const { json, limit, parseImage, geminiImage } = require("./_ai");
+const { json, limit, parseImage, geminiImage } = require("../lib/ai");
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed." });
   if (!limit(req)) return json(res, 429, { error: "Too many requests. Please wait one minute and try again." });
