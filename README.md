@@ -13,17 +13,32 @@ Open `index.html` in a modern browser, or serve this folder with a local static 
 - PNG export at 1280 × 720.
 - Pinterest, Cosmos and Behance inspiration search links.
 
-## AI integration status
-The current project is a functional front-end editor. It does **not** perform true AI background removal or AI image generation by itself. Those require a backend API route and a provider key. The public-facing API settings form has been removed.
+## AI integration
 
-Recommended secure backend routes:
-- `POST /api/remove-background` — accepts an uploaded image as multipart form data and returns a transparent PNG/WebP.
-- `POST /api/generate-thumbnail` — accepts title, description, template, thumbnail style, emotion, selected colors, font, and the cut-out subject image; returns a generated image.
+The editor now uses two server-side Vercel Functions:
 
-Keep provider API keys in server-side environment variables (for example `BACKGROUND_REMOVAL_API_KEY` and `IMAGE_GENERATION_API_KEY`). Never put production keys in browser JavaScript, HTML, or a public GitHub repository. 
-## Important
-When `/api/remove-background` is connected, wire its transparent image response into the upload pipeline before drawing the subject. When `/api/generate-thumbnail` is connected, use its returned image as the generated artwork while preserving the existing live editor controls for subsequent revisions.
+- `POST /api/generate-thumbnail` — OpenRouter prepares a detailed image prompt, then Gemini generates the thumbnail image.
+- `POST /api/remove-background` — Gemini attempts to isolate the uploaded subject and returns it only when the generated PNG includes a real alpha channel.
 
+The browser calls these routes; provider credentials are never sent to the browser. The functions accept PNG, JPEG, or WEBP input images up to 5 MB. Requests are validated and rate-limited on a best-effort per-instance basis.
+
+### Vercel environment variables
+
+Set these as **Sensitive** variables in the Vercel project:
+
+- `GEMINI_API_KEY` (or existing `GEMINI`) — Google AI Studio Gemini API key.
+- `OPENROUTER_API_KEY` (or existing `OPENROUTER`) — OpenRouter API key.
+- Optional: `GEMINI_IMAGE_MODEL` (defaults to `gemini-3.1-flash-image`).
+- Optional: `OPENROUTER_MODEL` (defaults to `openrouter/auto`).
+
+The existing production variables named `GEMINI` and `OPENROUTER` are supported without exposing or copying their values. Add the same keys to Preview/Development only if you want to test those environments.
+
+### Important behavior and costs
+
+- AI generation makes a text request to OpenRouter followed by an image-generation request to Gemini. Provider usage may incur charges according to each provider's account and model pricing.
+- Selecting one of the supplied reference designs continues to load that exact design unchanged; AI generation is skipped for that selection.
+- Background removal is accepted only when Gemini returns a PNG with an alpha channel. If it returns an opaque image, the API reports that it did not remove the background instead of pretending the task succeeded.
+- No API key should be placed in HTML, browser JavaScript, or GitHub.
 
 ## Latest editor updates
 - Template gallery moved below the editor and above the footer.
